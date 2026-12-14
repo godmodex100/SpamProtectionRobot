@@ -10,7 +10,12 @@ class RegisterModulesTest(unittest.TestCase):
         client = FakeClient()
         help_modules = register_modules(client)
         names = [f"{callback.__module__}.{callback.__name__}" for callback, _ in client.handlers]
-        self.assertEqual(len(names), 25)
+        expected = {
+            "spr.modules.settings_panel.panel_callback_handler",
+            "spr.modules.settings_panel.settings_command_handler",
+        }
+        self.assertTrue(expected.issubset(names))
+        self.assertEqual(len(names), 26)
         self.assertEqual(max(Counter(names).values()), 1)
         self.assertEqual(sorted(help_modules), ["devs", "info", "manage"])
 
