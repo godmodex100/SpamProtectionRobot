@@ -13,7 +13,7 @@ from typing import Optional
 
 from sqlalchemy import (BigInteger, Boolean, DateTime, Double, Integer,
                         LargeBinary, SmallInteger, Text, text)
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -132,4 +132,33 @@ class SqliteImport(Base):
         BigInteger, default=0, server_default=text("0")
     )
     finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+
+
+class ChatDashboardSettings(Base):
+    """Dashboard settings of one chat. A row exists only after an admin saves
+    something; unknown chats get defaults, like ChatSettings."""
+
+    __tablename__ = "chat_dashboard_settings"
+
+    chat_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    welcome_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    goodbye_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    welcome_text: Mapped[Optional[str]] = mapped_column(Text)
+    goodbye_text: Mapped[Optional[str]] = mapped_column(Text)
+    welcome_buttons: Mapped[Optional[list]] = mapped_column(JSONB)
+    goodbye_buttons: Mapped[Optional[list]] = mapped_column(JSONB)
+    recurring_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    custom_commands_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    custom_commands: Mapped[Optional[dict]] = mapped_column(JSONB)
+    rules_text: Mapped[Optional[str]] = mapped_column(Text)
+    language: Mapped[str] = mapped_column(Text, default="en", server_default=text("'en'"))
+    ai_spam_scan_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    spam_action: Mapped[str] = mapped_column(Text, default="delete", server_default=text("'delete'"))
+    spam_sensitivity: Mapped[int] = mapped_column(SmallInteger, default=50, server_default=text("50"))
+    nsfw_action: Mapped[str] = mapped_column(Text, default="delete", server_default=text("'delete'"))
+    scan_photos: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    scan_stickers: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    scan_gifs: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    scan_videos: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    moderation: Mapped[Optional[dict]] = mapped_column(JSONB)
 
