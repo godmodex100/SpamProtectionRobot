@@ -7,6 +7,10 @@ from telethon import Button
 _PREFIX = "set"
 _PART = re.compile(r"^[a-z0-9_]*$")
 
+MAIN_TEXT = "<b>Group Settings</b>\nChoose a module below. Changes apply to this chat."
+ENTRY_TEXT = "Where do you want to open the settings menu?"
+ENTRY_TEXT_ANONYMOUS = "Open the settings menu in private chat."
+
 
 @dataclass(frozen=True)
 class PanelCallback:
@@ -49,3 +53,60 @@ def decode_callback(data) -> PanelCallback | None:
 def panel_button(text: str, chat_id: int, module: str, action: str, value: str = ""):
     """Build a Telethon inline button whose callback fits Telegram's 64-byte cap."""
     return Button.inline(text, data=encode_callback(chat_id, module, action, value))
+
+
+def main_menu(chat_id: int) -> list[list]:
+    """Main dashboard: rows 1-6 are paired, then two full rows and footer."""
+    def button(text, module, action="menu", value=""):
+        return panel_button(text, chat_id, module, action, value)
+
+    return [
+        [button("💬 Welcome", "welcome"), button("📨 Anti-Spam", "antispam")],
+        [button("👋 Goodbye", "goodbye"), button("🗣️ Anti-Flood", "antiflood")],
+        [button("🆘 @Admin", "admin_sos"), button("🔐 Blocks", "blocks")],
+        [button("📸 Media", "media"), button("🔞 Porn", "porn")],
+        [button("❗ Warns", "warns"), button("🌒 Night", "night")],
+        [button("🔗 Link", "link"), button("🕵️ Guardian Bot 🆕", "guardian")],
+        [button("📬 Approval mode", "approval")],
+        [button("🗑️ Deleting Messages", "delmsg")],
+        [
+            button("🇬🇧 Lang", "lang"),
+            button("✅ Close", "main", "close"),
+            button("▶️ Other", "other"),
+        ],
+    ]
+
+
+def other_menu(chat_id: int) -> list[list]:
+    """Second dashboard page, including the two existing AI engines."""
+    def button(text, module, action="menu", value=""):
+        return panel_button(text, chat_id, module, action, value)
+
+    return [
+        [button("🔤 Banned Words", "words")],
+        [button("🕒 Recurring messages", "recurring")],
+        [button("📣 Discussion group 🆕", "discussion")],
+        [button("📱 Personal Commands", "customcmd")],
+        [button("📏 Message length", "msglen")],
+        [button("🤖 AI Anti-Spam", "aispam"), button("🛡️ AI NSFW Scan", "ainsfw")],
+        [button("🔍 Log Channel", "logchan")],
+        [
+            button("◀️ Back", "main"),
+            button("✅ Close", "main", "close"),
+            button("🇬🇧 Lang", "lang"),
+        ],
+    ]
+
+
+def entry_menu(chat_id: int, bot_username: str, anonymous: bool = False) -> list[list]:
+    """Entry prompt. Anonymous admins get only the private-chat button."""
+    private = Button.url(
+        "👤 Open in Private Chat",
+        f"https://t.me/{bot_username}?start=set_{chat_id}",
+    )
+    if anonymous:
+        return [[private]]
+    return [
+        [panel_button("👥 Open here", chat_id, "main", "open", "1")],
+        [private],
+    ]
