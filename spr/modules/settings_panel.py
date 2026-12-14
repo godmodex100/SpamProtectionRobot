@@ -54,7 +54,11 @@ async def settings_command(event):
     await event.reply(text, buttons=buttons, link_preview=False)
 
 
-@events.register(events.NewMessage(pattern=command("settings"), func=lambda event: not event.is_private))
+def in_group(event) -> bool:
+    return not event.is_private
+
+
+@events.register(events.NewMessage(pattern=command("settings"), func=in_group))
 async def settings_command_handler(event):
     await settings_command(event)
 

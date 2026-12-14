@@ -2,6 +2,7 @@ import unittest
 
 from telethon import utils
 
+from spr.modules import discover_modules
 from spr.modules.settings_panel import panel_callback, settings_command
 from tests.fakes import (ADMIN_ID, SUDO_ID, FakeCallbackEvent, FakeClient, FakeMessageEvent,
                          make_channel, make_settings, make_user, setup_bot_username)
@@ -64,3 +65,14 @@ class SettingsEntryTest(unittest.IsolatedAsyncioTestCase):
         event = FakeMessageEvent(self.client, make_user(999), "/settings", chat_id=-1001)
         await settings_command(event)
         self.assertEqual(event.reply_texts(), ["You don't have enough permissions"])
+
+
+class RegistrationTest(unittest.TestCase):
+    def test_panel_module_is_discoverable(self):
+        from spr.modules import settings_panel
+        self.assertIn(settings_panel, discover_modules())
+        self.assertEqual(settings_command.__module__, "spr.modules.settings_panel")
+
+    def test_old_settings_text_handler_removed(self):
+        from spr.modules import manage
+        self.assertFalse(hasattr(manage, "settings_command"))

@@ -7,8 +7,7 @@ from spr.arq import ArqError
 from spr.modules.manage import (OFD_NOT_SET_UP, OFD_PUBLIC_ONLY,
                                 alerts_toggle_func, nsfw_scan_command,
                                 ofd_privacy_toggle_func, ofd_toggle_func,
-                                settings_command, spam_scan_command,
-                                spam_toggle_func)
+                                spam_scan_command, spam_toggle_func)
 from tests.fakes import (ADMIN_ID, SUDO_ID, SUPERGROUP_ID, DatabaseTestCase,
                          FakeArq, FakeClient, FakeMessageEvent, FakeOfd,
                          make_channel, make_message, make_user, spam_result)
@@ -90,17 +89,6 @@ class AlertsSettingTest(DatabaseTestCase):
         replies = await self.run_command(alerts_toggle_func, make_user(ADMIN_ID), "/alerts")
         self.assertEqual(replies, ["Usage: /alerts [ENABLE|DISABLE]"])
 
-    async def test_settings_for_anyone(self):
-        await self.db.set_chat_feature(SUPERGROUP_ID, "alerts", False)
-        replies = await self.run_command(settings_command, make_user(), "/settings")
-        self.assertEqual(
-            replies[0],
-            "<b>Settings of this chat</b>\n"
-            "Spam detection: <b>on</b> (/anti_spam)\n"
-            "NSFW detection: <b>on</b> (/anti_nsfw)\n"
-            "Alerts: <b>off</b> (/alerts)",
-        )
-
 
 class FederationSettingsTest(DatabaseTestCase):
     async def asyncSetUp(self):
@@ -175,20 +163,12 @@ class FederationSettingsTest(DatabaseTestCase):
             self.assertEqual(await self.run_command(handler, make_user(ADMIN_ID), text), [OFD_NOT_SET_UP])
         self.assertEqual(await self.count("chats"), 0)
 
-    async def test_settings_show_federation(self):
-        await self.db.set_chat_feature(SUPERGROUP_ID, "ofd_privacy", True)
-        replies = await self.run_command(settings_command, make_user(), "/settings")
-        self.assertIn("Federation (OFD): <b>on</b> (/ofd)", replies[0])
-        self.assertIn("Federation privacy mode: <b>on</b> (/ofd_privacy)", replies[0])
-
     async def test_private_group_cannot_use_federation(self):
         private_group = make_channel(SUPERGROUP_ID, title="Private Group", megagroup=True)
         for handler, text in ((ofd_toggle_func, "/ofd disable"), (ofd_privacy_toggle_func, "/ofd_privacy disable")):
             replies = await self.run_command(handler, make_user(ADMIN_ID), text, chat=private_group)
             self.assertEqual(replies, [OFD_PUBLIC_ONLY])
         self.assertEqual(await self.count("chats"), 0)
-        replies = await self.run_command(settings_command, make_user(), "/settings", chat=private_group)
-        self.assertNotIn("Federation", replies[0])
 
 
 class ScanCommandTest(DatabaseTestCase):

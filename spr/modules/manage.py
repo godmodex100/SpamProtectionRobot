@@ -18,7 +18,7 @@ __HELP__ = """
 /alerts [ENABLE|DISABLE] - Post a message in the chat when I delete spam or NSFW media or ban a spammer. On by default.
 /ofd [ENABLE|DISABLE] - Check senders and messages with the Federation (OFD) server in public groups, when this bot has one. On by default.
 /ofd_privacy [ENABLE|DISABLE] - Send only the text of messages to Federation, without who sent them, and publish nothing. Senders are still looked up there. On by default.
-/settings - Show this chat's settings.
+/settings - Open the inline settings dashboard.
 
 /nsfw_scan - Classify a media.
 /spam_scan - Get Spam predictions of replied message.
@@ -164,37 +164,6 @@ async def ofd_toggle_func(event):
 @events.register(events.NewMessage(pattern=command("ofd_privacy"), func=in_group))
 async def ofd_privacy_toggle_func(event):
     await toggle_feature(event, "ofd_privacy")
-
-
-def on_off(enabled: bool) -> str:
-    if enabled:
-        return "on"
-    return "off"
-
-
-@events.register(events.NewMessage(pattern=command("settings"), func=in_group))
-async def settings_command(event):
-    """Anyone can see the settings, only admins can change them"""
-    settings = await event.client.db.get_chat_settings(event.chat_id)
-    values = {
-        "spam": settings.spam_enabled,
-        "nsfw": settings.nsfw_enabled,
-        "alerts": settings.alerts_enabled,
-        "ofd": settings.ofd_enabled,
-        "ofd_privacy": settings.ofd_privacy,
-    }
-    chat = await event.get_chat()
-    federation = (
-        event.client.ofd is not None
-        and not event.is_private
-        and bool(chat and get_username(chat))
-    )
-    lines = [
-        f"{details.label}: <b>{on_off(values[feature])}</b> (/{details.command})"
-        for feature, details in FEATURES.items()
-        if federation or feature not in OFD_FEATURES
-    ]
-    await event.reply("<b>Settings of this chat</b>\n" + "\n".join(lines))
 
 
 @events.register(events.NewMessage(pattern=command("nsfw_scan")))
