@@ -5,9 +5,10 @@ import secrets
 from datetime import timedelta
 
 from spr.db import utc_now
-from spr.models import PanelEditSession
+from spr.models import PanelEditSession, PanelProofToken
 
 EDIT_SESSION_TTL = timedelta(minutes=15)
+PROOF_TTL = timedelta(minutes=10)
 TOKEN_LENGTH = 8
 
 
@@ -58,3 +59,34 @@ async def save_edit(db, token, chat_id, user_id, module, field, value) -> bool:
             return False
     await db.set_dashboard_fields(chat_id, **{field: value})
     return True
+
+
+async def mint_proof(db, chat_id: int, user_id: int | None = None) -> str:
+    """Proof for a `/start set_<token>` link. user_id None accepts any admin."""
+    token = new_token()
+    async with db._sessions.begin() as session:
+        session.add(
+            PanelProofToken(
+                token=token,
+                chat_id=chat_id,
+                user_id=user_id,
+                expires_at=utc_now() + PROOF_TTL,
+            )
+        )
+    return token
+
+
+async def redeem_proof(db, token: str, user_id: int) -> int | None:
+    """The chat the token proves admin access to, or None"""
+    async with db._sessions.begin() as session:
+        row = await session.get(PanelProofToken, token, with_for_update=True)
+        if row is None or row.used_at is not None or row.expires_at <= utc_now():
+            return None
+        if row.user_id is not None and row.user_id != user_id:
+            return None
+        row.used_at = utc_now()
+        return row.chat_id
+
+
+def proof_link(bot_username: str, token: str) -> str:
+    return f"https://t.me/{bot_username}?start=set_{token}"

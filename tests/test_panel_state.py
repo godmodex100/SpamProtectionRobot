@@ -45,3 +45,37 @@ class EditSessionTest(DatabaseTestCase):
 
     def test_ttl_is_short(self):
         self.assertEqual(EDIT_SESSION_TTL, timedelta(minutes=15))
+
+
+from spr.panel_state import PROOF_TTL, mint_proof, proof_link, redeem_proof
+
+
+class ProofTokenTest(DatabaseTestCase):
+    async def test_redeem_returns_the_chat(self):
+        token = await mint_proof(self.db, -1001)
+        self.assertEqual(await redeem_proof(self.db, token, 7), -1001)
+
+    async def test_token_is_single_use(self):
+        token = await mint_proof(self.db, -1001)
+        await redeem_proof(self.db, token, 7)
+        self.assertIsNone(await redeem_proof(self.db, token, 7))
+
+    async def test_bound_to_the_named_admin(self):
+        token = await mint_proof(self.db, -1001, user_id=7)
+        self.assertIsNone(await redeem_proof(self.db, token, 8))
+        self.assertEqual(await redeem_proof(self.db, token, 7), -1001)
+
+    async def test_unknown_token_is_rejected(self):
+        self.assertIsNone(await redeem_proof(self.db, "wrong", 7))
+
+    async def test_expired_token_is_rejected(self):
+        token = await mint_proof(self.db, -1001)
+        await self.sql(
+            "UPDATE panel_proof_tokens SET expires_at = now() - interval '1 second' "
+            f"WHERE token = '{token}'"
+        )
+        self.assertIsNone(await redeem_proof(self.db, token, 7))
+
+    def test_link_and_ttl(self):
+        self.assertEqual(proof_link("mybot", "abc12345"), "https://t.me/mybot?start=set_abc12345")
+        self.assertEqual(PROOF_TTL, timedelta(minutes=10))
