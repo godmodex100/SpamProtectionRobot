@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+import asyncio
 from sqlalchemy.exc import DBAPIError
 
 from spr.panel_state import (EDIT_SESSION_TTL, open_edit_session, save_edit,
@@ -54,6 +55,44 @@ class EditSessionTest(DatabaseTestCase):
         )
         self.assertEqual((await self.db.get_dashboard_settings(-1001)).spam_sensitivity, 60)
 
+    async def test_only_one_concurrent_use_of_a_token_succeeds(self):
+        token = await open_edit_session(self.db, -1001, 7, "welcome", "welcome_text")
+        results = await asyncio.gather(
+            *[take_edit_session(self.db, token, -1001, 7) for _ in range(5)]
+        )
+        self.assertEqual(sum(results), 1)
+        self.assertEqual(await self.sql(
+            "SELECT count(*) FROM panel_edit_sessions "
+            f"WHERE token = '{token}' AND used_at IS NOT NULL"
+        ), 1)
+
+    async def test_expired_token_save_writes_nothing(self):
+        token = await open_edit_session(self.db, -1001, 7, "welcome", "welcome_text")
+        await self.sql(
+            "UPDATE panel_edit_sessions SET expires_at = now() - interval '1 second' "
+            f"WHERE token = '{token}'"
+        )
+        self.assertFalse(
+            await save_edit(self.db, token, -1001, 7, "welcome", "welcome_text", "hello")
+        )
+        self.assertIsNone((await self.db.get_dashboard_settings(-1001)).welcome_text)
+
+    async def test_save_edit_rejects_the_wrong_field_or_module(self):
+        token = await open_edit_session(self.db, -1001, 7, "welcome", "welcome_text")
+        self.assertFalse(
+            await save_edit(self.db, token, -1001, 7, "antispam", "welcome_text", "hello")
+        )
+        self.assertTrue(
+            await save_edit(self.db, token, -1001, 7, "welcome", "welcome_text", "hello")
+        )
+
+    async def test_save_edit_chat_mismatch_writes_nothing(self):
+        token = await open_edit_session(self.db, -1001, 7, "welcome", "welcome_text")
+        self.assertFalse(
+            await save_edit(self.db, token, -1002, 7, "welcome", "welcome_text", "hello")
+        )
+        self.assertIsNone((await self.db.get_dashboard_settings(-1002)).welcome_text)
+
     def test_ttl_is_short(self):
         self.assertEqual(EDIT_SESSION_TTL, timedelta(minutes=15))
 
@@ -78,6 +117,18 @@ class ProofTokenTest(DatabaseTestCase):
 
     async def test_unknown_token_is_rejected(self):
         self.assertIsNone(await redeem_proof(self.db, "wrong", 7))
+
+    async def test_only_one_concurrent_redeem_succeeds(self):
+        token = await mint_proof(self.db, -1001)
+        results = await asyncio.gather(
+            *[redeem_proof(self.db, token, 7) for _ in range(5)]
+        )
+        self.assertEqual(results.count(-1001), 1)
+        self.assertEqual(results.count(None), 4)
+        self.assertEqual(await self.sql(
+            "SELECT count(*) FROM panel_proof_tokens "
+            f"WHERE token = '{token}' AND used_at IS NOT NULL"
+        ), 1)
 
     async def test_expired_token_is_rejected(self):
         token = await mint_proof(self.db, -1001)

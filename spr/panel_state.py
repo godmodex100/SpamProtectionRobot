@@ -35,13 +35,17 @@ async def open_edit_session(db, chat_id: int, user_id: int, module: str, field: 
     return token
 
 
-async def _valid_session(session, token: str, chat_id: int, user_id: int):
+async def _valid_session(session, token: str, chat_id: int, user_id: int,
+                         module: str = None, field: str = None):
     """The session row, marked used, or None when it may not be used"""
     row = await session.get(PanelEditSession, token, with_for_update=True)
     if row is None or row.used_at is not None or row.expires_at <= utc_now():
         return None
     if row.chat_id != chat_id or row.user_id != user_id:
         return None
+    if module is not None and field is not None:
+        if row.module != module or row.field != field:
+            return None
     row.used_at = utc_now()
     return row
 
@@ -58,8 +62,8 @@ async def save_edit(db, token, chat_id, user_id, module, field, value) -> bool:
     One transaction, so a failed write leaves the token unused and the
     admin can correct the value instead of opening the editor again."""
     async with db._sessions.begin() as session:
-        row = await _valid_session(session, token, chat_id, user_id)
-        if row is None or row.module != module or row.field != field:
+        row = await _valid_session(session, token, chat_id, user_id, module, field)
+        if row is None:
             return False
         target = await _lock_or_create(session, ChatDashboardSettings, chat_id)
         setattr(target, field, value)
