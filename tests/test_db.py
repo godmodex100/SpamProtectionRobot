@@ -192,3 +192,31 @@ class DatabaseUrlTest(unittest.TestCase):
         url = async_database_url("postgresql://spr:pw@localhost/spr")
         self.assertEqual(url.drivername, "postgresql+asyncpg")
         self.assertEqual(dict(url.query), {})
+
+
+class DashboardSettingsTest(DatabaseTestCase):
+    async def test_unknown_chat_gets_defaults_and_stores_nothing(self):
+        settings = await self.db.get_dashboard_settings(-1001)
+        self.assertTrue(settings.ai_spam_scan_enabled)
+        self.assertEqual(settings.spam_action, "delete")
+        self.assertEqual(await self.count("chat_dashboard_settings"), 0)
+
+    async def test_writes_read_back(self):
+        await self.db.set_dashboard_fields(-1001, spam_sensitivity=75, welcome_text="hi")
+        settings = await self.db.get_dashboard_settings(-1001)
+        self.assertEqual(settings.spam_sensitivity, 75)
+        self.assertEqual(settings.welcome_text, "hi")
+        self.assertTrue(settings.scan_photos)
+
+    async def test_different_columns_at_once_do_not_overwrite_each_other(self):
+        await asyncio.gather(
+            self.db.set_dashboard_fields(-1001, spam_sensitivity=75),
+            self.db.set_dashboard_fields(-1001, welcome_text="hi"),
+        )
+        settings = await self.db.get_dashboard_settings(-1001)
+        self.assertEqual(settings.spam_sensitivity, 75)
+        self.assertEqual(settings.welcome_text, "hi")
+
+    async def test_unknown_column_is_rejected(self):
+        with self.assertRaises(KeyError):
+            await self.db.set_dashboard_fields(-1001, not_a_column=True)

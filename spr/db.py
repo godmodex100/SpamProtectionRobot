@@ -19,8 +19,8 @@ from sqlalchemy.ext.asyncio import (AsyncSession, async_sessionmaker,
                                     create_async_engine)
 
 from spr.arq import SpamResult
-from spr.models import (CachedSpamResult, Chat, IgnoredMedia, SqliteImport, User,
-                        Vote, utc_now)
+from spr.models import (CachedSpamResult, Chat, ChatDashboardSettings, IgnoredMedia,
+                        SqliteImport, User, Vote, utc_now)
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 
@@ -91,6 +91,32 @@ class ChatSettings:
     @property
     def blacklisted(self) -> bool:
         return self.blacklisted_at is not None
+
+
+@dataclass(frozen=True)
+class DashboardSettings:
+    """Dashboard settings of a chat. Defaults for unknown chats."""
+
+    welcome_enabled: bool = True
+    goodbye_enabled: bool = True
+    welcome_text: Optional[str] = None
+    goodbye_text: Optional[str] = None
+    welcome_buttons: Optional[list] = None
+    goodbye_buttons: Optional[list] = None
+    recurring_enabled: bool = True
+    custom_commands_enabled: bool = True
+    custom_commands: Optional[dict] = None
+    rules_text: Optional[str] = None
+    language: str = "en"
+    ai_spam_scan_enabled: bool = True
+    spam_action: str = "delete"
+    spam_sensitivity: int = 50
+    nsfw_action: str = "delete"
+    scan_photos: bool = True
+    scan_stickers: bool = True
+    scan_gifs: bool = True
+    scan_videos: bool = True
+    moderation: Optional[dict] = None
 
 
 @dataclass(frozen=True)
@@ -245,8 +271,33 @@ class Database:
             setattr(chat, attribute, enabled)
         return True
 
-    # Blacklist, kind is "user" or "chat"
+    async def get_dashboard_settings(self, chat_id: int) -> DashboardSettings:
+        """Read-only: unknown chats get the defaults and are not stored"""
+        async with self._sessions() as session:
+            row = await session.get(ChatDashboardSettings, chat_id)
+        if row is None:
+            return DashboardSettings()
+        return DashboardSettings(
+            **{
+                column.key: getattr(row, column.key)
+                for column in ChatDashboardSettings.__table__.columns
+                if column.key != "chat_id"
+            }
+        )
 
+    async def set_dashboard_fields(self, chat_id: int, **fields) -> None:
+        """Write only the given columns, so two admins editing different
+        fields at once do not overwrite each other"""
+        columns = set(ChatDashboardSettings.__table__.columns.keys()) - {"chat_id"}
+        unknown = set(fields) - columns
+        if unknown:
+            raise KeyError(f"Unknown dashboard settings: {sorted(unknown)}")
+        async with self._sessions.begin() as session:
+            row = await _lock_or_create(session, ChatDashboardSettings, chat_id)
+            for name, value in fields.items():
+                setattr(row, name, value)
+
+    # Blacklist, kind is "user" or "chat"
     async def blacklist(self, kind: str, entity_id: int, reason: str) -> bool:
         """False if it was already blacklisted"""
         async with self._sessions.begin() as session:
