@@ -496,6 +496,9 @@ class FakeCallbackEvent:
         return self._message
 
     async def answer(self, message=None, **kwargs):
+        # Telethon answers once per callback: a second call is dropped
+        if self.answers:
+            return
         self.answers.append(message)
 
     async def edit(self, text=None, **kwargs):

@@ -1,4 +1,8 @@
-"""Inline settings dashboard: entry prompt, menu callbacks."""
+"""Inline settings dashboard: entry prompt, menu callbacks.
+
+Anonymous admins can't receive a private button in the group (Telegram
+resolves it as the group), so both entry points lead to a DM link that
+carries a single-use proof token instead of the chat ID."""
 import logging
 import re
 
@@ -9,8 +13,12 @@ from spr.core.commands import command, get_bot_username
 from spr.panel import (ENTRY_TEXT, ENTRY_TEXT_ANONYMOUS, MAIN_TEXT,
                        decode_callback, encode_callback, entry_menu, main_menu,
                        other_menu)
+from spr.panel_state import mint_proof, proof_link, redeem_proof
 
 logger = logging.getLogger(__name__)
+
+EXPIRED_PROOF_TEXT = "That link has expired. Send /settings in the group again."
+PANEL_START_PATTERN = re.compile(r"^/start(?:@\w+)?\s+set_(\w+)\s*$", re.IGNORECASE)
 
 
 async def is_panel_admin(event, chat_id: int) -> bool:
@@ -49,13 +57,32 @@ async def settings_command(event):
         return await event.reply("You don't have enough permissions")
 
     anonymous = await is_anonymous_admin(event)
+    token = await mint_proof(event.client.db, event.chat_id)
+    link = proof_link(get_bot_username(), token)
     text = ENTRY_TEXT_ANONYMOUS if anonymous else ENTRY_TEXT
-    buttons = entry_menu(event.chat_id, get_bot_username(), anonymous=anonymous)
+    buttons = entry_menu(event.chat_id, link, anonymous=anonymous)
     await event.reply(text, buttons=buttons, link_preview=False)
+
+
+async def private_start(event):
+    """`/start set_<token>` in DM: redeem the proof and open the dashboard."""
+    match = PANEL_START_PATTERN.match(event.raw_text)
+    if match is None:
+        return
+    chat_id = await redeem_proof(event.client.db, match.group(1), event.sender_id)
+    if chat_id is None:
+        return await event.reply(EXPIRED_PROOF_TEXT)
+    if not await is_panel_admin(event, chat_id):
+        return await event.reply("You don't have enough permissions")
+    await event.reply(MAIN_TEXT, buttons=main_menu(chat_id), link_preview=False)
 
 
 def in_group(event) -> bool:
     return not event.is_private
+
+
+def in_private(event) -> bool:
+    return event.is_private
 
 
 @events.register(events.NewMessage(pattern=command("settings"), func=in_group))
@@ -63,26 +90,36 @@ async def settings_command_handler(event):
     await settings_command(event)
 
 
+@events.register(events.NewMessage(pattern=PANEL_START_PATTERN, func=in_private))
+async def private_start_handler(event):
+    await private_start(event)
+
+
 async def panel_callback(event):
     """Route one `set:` callback after verifying the sender may manage the chat."""
     parsed = decode_callback(event.data)
     if parsed is None:
+        return
+    # A crafted callback could name any chat; the button lives in one message
+    if parsed.chat_id != event.chat_id:
         return
 
     if not await is_panel_admin(event, parsed.chat_id):
         await event.answer("You don't have enough permissions")
         return
 
-    await event.answer()
-
     key = (parsed.module, parsed.action)
     if key in (("main", "open"), ("main", "menu")):
+        await event.answer()
         return await render_main(event, parsed.chat_id)
     if key == ("other", "menu"):
+        await event.answer()
         return await render_other(event, parsed.chat_id)
     if key == ("main", "close"):
+        await event.answer()
         return await event.delete()
     if key == ("lang", "menu"):
+        await event.answer()
         return await render_lang(event, parsed.chat_id)
 
     await event.answer("This menu isn't available yet.")

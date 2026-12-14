@@ -1,5 +1,7 @@
 from datetime import timedelta
 
+from sqlalchemy.exc import DBAPIError
+
 from spr.panel_state import (EDIT_SESSION_TTL, open_edit_session, save_edit,
                              take_edit_session)
 from tests.fakes import DatabaseTestCase
@@ -42,6 +44,15 @@ class EditSessionTest(DatabaseTestCase):
         await take_edit_session(self.db, token, -1001, 7)
         self.assertFalse(await save_edit(self.db, token, -1001, 7, "welcome", "welcome_text", "hello"))
         self.assertIsNone((await self.db.get_dashboard_settings(-1001)).welcome_text)
+
+    async def test_failed_write_does_not_burn_the_token(self):
+        token = await open_edit_session(self.db, -1001, 7, "antispam", "spam_sensitivity")
+        with self.assertRaises(DBAPIError):
+            await save_edit(self.db, token, -1001, 7, "antispam", "spam_sensitivity", "abc")
+        self.assertTrue(
+            await save_edit(self.db, token, -1001, 7, "antispam", "spam_sensitivity", 60)
+        )
+        self.assertEqual((await self.db.get_dashboard_settings(-1001)).spam_sensitivity, 60)
 
     def test_ttl_is_short(self):
         self.assertEqual(EDIT_SESSION_TTL, timedelta(minutes=15))

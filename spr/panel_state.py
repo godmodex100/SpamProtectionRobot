@@ -4,8 +4,8 @@ SQL stays in spr/db.py; this module owns token lifetime rules."""
 import secrets
 from datetime import timedelta
 
-from spr.db import utc_now
-from spr.models import PanelEditSession, PanelProofToken
+from spr.db import _lock_or_create, utc_now
+from spr.models import ChatDashboardSettings, PanelEditSession, PanelProofToken
 
 EDIT_SESSION_TTL = timedelta(minutes=15)
 PROOF_TTL = timedelta(minutes=10)
@@ -13,8 +13,9 @@ TOKEN_LENGTH = 8
 
 
 def new_token() -> str:
-    """Short enough to fit in callback_data next to the chat ID."""
-    return secrets.token_urlsafe(6)[:TOKEN_LENGTH]
+    """Short enough to fit in callback_data next to the chat ID, and
+    limited to [a-z0-9] so spr.panel can encode it as a callback part."""
+    return secrets.token_hex(TOKEN_LENGTH // 2)
 
 
 async def open_edit_session(db, chat_id: int, user_id: int, module: str, field: str) -> str:
@@ -52,12 +53,16 @@ async def take_edit_session(db, token: str, chat_id: int, user_id: int) -> bool:
 
 
 async def save_edit(db, token, chat_id, user_id, module, field, value) -> bool:
-    """Store the admin's new value if the session is still valid for it"""
+    """Store the admin's new value if the session is still valid for it.
+
+    One transaction, so a failed write leaves the token unused and the
+    admin can correct the value instead of opening the editor again."""
     async with db._sessions.begin() as session:
         row = await _valid_session(session, token, chat_id, user_id)
         if row is None or row.module != module or row.field != field:
             return False
-    await db.set_dashboard_fields(chat_id, **{field: value})
+        target = await _lock_or_create(session, ChatDashboardSettings, chat_id)
+        setattr(target, field, value)
     return True
 
 

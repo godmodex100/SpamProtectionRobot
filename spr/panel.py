@@ -98,12 +98,12 @@ def other_menu(chat_id: int) -> list[list]:
     ]
 
 
-def entry_menu(chat_id: int, bot_username: str, anonymous: bool = False) -> list[list]:
-    """Entry prompt. Anonymous admins get only the private-chat button."""
-    private = Button.url(
-        "👤 Open in Private Chat",
-        f"https://t.me/{bot_username}?start=set_{chat_id}",
-    )
+def entry_menu(chat_id: int, private_link: str, anonymous: bool = False) -> list[list]:
+    """Entry prompt. Anonymous admins get only the private-chat button.
+
+    private_link is a proof link (see spr.panel_state.proof_link), so the
+    group ID is not shown to everyone who sees this message."""
+    private = Button.url("👤 Open in Private Chat", private_link)
     if anonymous:
         return [[private]]
     return [

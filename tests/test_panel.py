@@ -1,8 +1,12 @@
+import re
 import unittest
 
 from spr.panel import (ENTRY_TEXT, ENTRY_TEXT_ANONYMOUS, MAIN_TEXT,
                        decode_callback, encode_callback, entry_menu, main_menu,
                        other_menu)
+from spr.panel_state import new_token
+
+PRIVATE_LINK = "https://t.me/testbot?start=set_abc12345"
 
 
 class PanelCallbackTest(unittest.TestCase):
@@ -12,6 +16,13 @@ class PanelCallbackTest(unittest.TestCase):
             decode_callback(raw).__dict__,
             {"chat_id": -1001234567890, "module": "aispam", "action": "sens", "value": "75"},
         )
+
+    def test_every_generated_token_survives_the_codec(self):
+        for _ in range(200):
+            token = new_token()
+            self.assertRegex(token, re.compile(r"^[a-z0-9]{8}$"))
+            raw = encode_callback(-1001, "welcome", "edit", token)
+            self.assertEqual(decode_callback(raw).value, token)
 
     def test_empty_value(self):
         raw = encode_callback(-1001234567890, "main", "menu")
@@ -45,18 +56,19 @@ class MenuTest(unittest.TestCase):
         self.assertEqual(rows[7], ["◀️ Back", "✅ Close", "🇬🇧 Lang"])
 
     def test_entry_hides_open_here_for_anonymous(self):
-        rows = self.button_texts(entry_menu(-1001, "testbot", anonymous=False))
+        rows = self.button_texts(entry_menu(-1001, PRIVATE_LINK, anonymous=False))
         self.assertEqual(rows[0][0], "👥 Open here")
-        rows = self.button_texts(entry_menu(-1001, "testbot", anonymous=True))
+        rows = self.button_texts(entry_menu(-1001, PRIVATE_LINK, anonymous=True))
         self.assertEqual([b for row in rows for b in row], ["👤 Open in Private Chat"])
 
     def test_all_callback_data_fits_64_bytes(self):
-        for rows in (main_menu(-1001234567890), other_menu(-1001234567890), entry_menu(-1001234567890, "testbot")):
+        for rows in (main_menu(-1001234567890), other_menu(-1001234567890), entry_menu(-1001234567890, PRIVATE_LINK)):
             for row in rows:
                 for button in row:
                     if hasattr(button, "data"):
                         self.assertLessEqual(len(button.data), 64)
 
-    def test_entry_private_url(self):
-        button = entry_menu(-1001, "testbot")[1][0]
-        self.assertEqual(button.type.url, "https://t.me/testbot?start=set_-1001")
+    def test_entry_private_url_carries_the_proof_not_the_chat_id(self):
+        button = entry_menu(-1001, PRIVATE_LINK)[1][0]
+        self.assertEqual(button.type.url, PRIVATE_LINK)
+        self.assertNotIn("-1001", button.type.url)
