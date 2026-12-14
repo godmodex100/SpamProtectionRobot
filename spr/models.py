@@ -162,3 +162,38 @@ class ChatDashboardSettings(Base):
     scan_videos: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
     moderation: Mapped[Optional[dict]] = mapped_column(JSONB)
 
+
+class PanelEditSession(Base):
+    """One open editor: the admin is expected to send the new value next.
+    `token` is what goes in callback_data, so it stays short. Single use."""
+
+    __tablename__ = "panel_edit_sessions"
+
+    token: Mapped[str] = mapped_column(Text, primary_key=True)
+    chat_id: Mapped[int] = mapped_column(BigInteger)
+    user_id: Mapped[int] = mapped_column(BigInteger)
+    module: Mapped[str] = mapped_column(Text)
+    field: Mapped[str] = mapped_column(Text)
+    state: Mapped[Optional[dict]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=text("now()")
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    used_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+
+
+class PanelProofToken(Base):
+    """Single-use `/start set_<token>` link that proves an admin opened the
+    dashboard in this chat, so anonymous admins can continue in private chat."""
+
+    __tablename__ = "panel_proof_tokens"
+
+    token: Mapped[str] = mapped_column(Text, primary_key=True)
+    chat_id: Mapped[int] = mapped_column(BigInteger)
+    user_id: Mapped[Optional[int]] = mapped_column(BigInteger)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=text("now()")
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    used_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+

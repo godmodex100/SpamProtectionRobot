@@ -145,6 +145,14 @@ class ConcurrencyTest(DatabaseTestCase):
 
 
 class MigrationTest(DatabaseTestCase):
+    async def test_dashboard_tables_exist_and_old_rows_still_work(self):
+        await self.db.add_spam_prediction(1, 5)
+        await self.db.set_chat_feature(-1001, "spam", False)
+        for table in ("chat_dashboard_settings", "panel_edit_sessions", "panel_proof_tokens"):
+            self.assertIsNotNone(await self.sql(f"SELECT to_regclass('public.{table}')"))
+        self.assertFalse((await self.db.get_chat_settings(-1001)).spam_enabled)
+        self.assertEqual(await self.count("chat_dashboard_settings"), 0)
+
     async def test_migrations_match_the_models(self):
         def compare(connection):
             context = MigrationContext.configure(connection, opts={"compare_type": True})
