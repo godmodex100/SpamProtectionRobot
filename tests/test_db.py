@@ -220,3 +220,15 @@ class DashboardSettingsTest(DatabaseTestCase):
     async def test_unknown_column_is_rejected(self):
         with self.assertRaises(KeyError):
             await self.db.set_dashboard_fields(-1001, not_a_column=True)
+
+
+class EditSessionLookupTest(DatabaseTestCase):
+    async def test_found_by_the_prompt_message(self):
+        await self.db.open_edit_session_for_prompt(-1001, 7, "welcome", "welcome_text", 555, "tok12345")
+        self.assertEqual(
+            await self.db.find_edit_session_by_prompt(555),
+            (-1001, 7, "welcome", "welcome_text", "tok12345"),
+        )
+
+    async def test_unknown_prompt_returns_none(self):
+        self.assertIsNone(await self.db.find_edit_session_by_prompt(999))

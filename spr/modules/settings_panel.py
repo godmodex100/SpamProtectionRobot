@@ -10,7 +10,8 @@ from telethon import Button, events, utils
 from telethon.errors import RPCError
 
 from spr.core.commands import command, get_bot_username
-from spr.modules.panel_editors import MODULES, preview_module, render_module, toggle_module
+from spr.modules.panel_editors import (MODULES, cancel_edit, preview_module,
+                                       render_module, start_edit, toggle_module)
 from spr.panel import (ENTRY_TEXT, ENTRY_TEXT_ANONYMOUS, MAIN_TEXT,
                        decode_callback, encode_callback, entry_menu, main_menu,
                        other_menu)
@@ -131,6 +132,10 @@ async def panel_callback(event):
             return await toggle_module(event, parsed.chat_id, parsed.module, parsed.value)
         if key[1] == "preview":
             return await preview_module(event, parsed.chat_id, parsed.module)
+        if key[1] == "edit":
+            return await start_edit(event, parsed.chat_id, parsed.module)
+        if key[1] == "cancel":
+            return await cancel_edit(event, parsed.chat_id, parsed.module, parsed.value)
 
     await event.answer("This menu isn't available yet.")
 

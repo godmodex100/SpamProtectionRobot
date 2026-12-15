@@ -411,6 +411,7 @@ class FakeMessageEvent:
         self.is_group = not is_private
         self.is_reply = has_reply or reply_message is not None
         self._reply_message = reply_message
+        self.reply_to_msg_id = None if reply_message is None else reply_message.id
         self.out = False
         self.fwd_from = None
         self.via_bot_id = None
@@ -472,9 +473,15 @@ class FakeLogMessage:
         self._buttons = buttons
         self.chat = chat
         self.id = message_id
+        self.edits = []
 
     async def get_buttons(self):
         return self._buttons
+
+    async def edit(self, text=None, **kwargs):
+        self.edits.append((text, kwargs))
+        self.text = text
+        return self
 
 
 class FakeCallbackEvent:
@@ -489,6 +496,7 @@ class FakeCallbackEvent:
         self._message = message or FakeLogMessage(
             chat=make_channel(chat_id, title="Group", megagroup=True), message_id=message_id
         )
+        self.message = self._message
         self.answers = []
         self.edits = []
         self.was_deleted = False

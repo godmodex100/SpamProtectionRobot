@@ -42,7 +42,7 @@ class PanelCallbackTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(event.edits, [])
 
     async def test_unbuilt_module_button_still_shows_a_toast(self):
-        event = FakeCallbackEvent(self.client, ADMIN_ID, b"set:-1001:welcome:menu:", chat_id=-1001)
+        event = FakeCallbackEvent(self.client, ADMIN_ID, b"set:-1001:night:menu:", chat_id=-1001)
         await panel_callback(event)
         self.assertEqual(event.edits, [])
         self.assertEqual(event.answers, ["This menu isn't available yet."])

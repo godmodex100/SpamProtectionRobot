@@ -20,12 +20,14 @@ from sqlalchemy.ext.asyncio import (AsyncSession, async_sessionmaker,
 
 from spr.arq import SpamResult
 from spr.models import (CachedSpamResult, Chat, ChatDashboardSettings, IgnoredMedia,
-                        SqliteImport, User, Vote, utc_now)
+                        PanelEditSession, SqliteImport, User, Vote, utc_now)
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 
 # How many recent spam predictions are kept per user, for the trust score
 SPAM_HISTORY_SIZE = 50
+# How long an open dashboard editor waits for the admin's reply
+EDIT_SESSION_TTL = timedelta(minutes=15)
 # Trust below these values marks a user as (potential) spammer
 SPAMMER_TRUST = 50
 POTENTIAL_SPAMMER_TRUST = 70
@@ -296,6 +298,37 @@ class Database:
             row = await _lock_or_create(session, ChatDashboardSettings, chat_id)
             for name, value in fields.items():
                 setattr(row, name, value)
+
+    async def open_edit_session_for_prompt(
+        self, chat_id: int, user_id: int, module: str, field: str, prompt_id: int, token: str
+    ) -> None:
+        """An editor session that remembers which message asked for the value"""
+        async with self._sessions.begin() as session:
+            session.add(
+                PanelEditSession(
+                    token=token,
+                    chat_id=chat_id,
+                    user_id=user_id,
+                    module=module,
+                    field=field,
+                    state={"prompt": prompt_id},
+                    expires_at=utc_now() + EDIT_SESSION_TTL,
+                )
+            )
+
+    async def find_edit_session_by_prompt(self, prompt_id: int):
+        """(chat_id, user_id, module, field, token) or None"""
+        async with self._sessions() as session:
+            row = await session.scalar(
+                select(PanelEditSession).where(
+                    PanelEditSession.state["prompt"].as_integer() == prompt_id,
+                    PanelEditSession.used_at.is_(None),
+                    PanelEditSession.expires_at > utc_now(),
+                )
+            )
+        if row is None:
+            return None
+        return (row.chat_id, row.user_id, row.module, row.field, row.token)
 
     # Blacklist, kind is "user" or "chat"
     async def blacklist(self, kind: str, entity_id: int, reason: str) -> bool:

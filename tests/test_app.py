@@ -14,9 +14,10 @@ class RegisterModulesTest(unittest.TestCase):
             "spr.modules.settings_panel.panel_callback_handler",
             "spr.modules.settings_panel.settings_command_handler",
             "spr.modules.settings_panel.private_start_handler",
+            "spr.modules.panel_editors.editor_reply_handler",
         }
         self.assertTrue(expected.issubset(names))
-        self.assertEqual(len(names), 27)
+        self.assertEqual(len(names), 28)
         self.assertEqual(max(Counter(names).values()), 1)
         self.assertEqual(sorted(help_modules), ["devs", "info", "manage"])
 
