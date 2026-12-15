@@ -3,7 +3,7 @@ import unittest
 
 from spr.panel import (ENTRY_TEXT, ENTRY_TEXT_ANONYMOUS, MAIN_TEXT,
                        decode_callback, encode_callback, entry_menu, main_menu,
-                       other_menu)
+                       message_menu, other_menu)
 from spr.panel_state import new_token
 
 PRIVATE_LINK = "https://t.me/testbot?start=set_abc12345"
@@ -72,3 +72,20 @@ class MenuTest(unittest.TestCase):
         button = entry_menu(-1001, PRIVATE_LINK)[1][0]
         self.assertEqual(button.type.url, PRIVATE_LINK)
         self.assertNotIn("-1001", button.type.url)
+
+    def test_message_menu_layout(self):
+        rows = self.button_texts(message_menu(-1001, "welcome", enabled=True, has_text=True))
+        self.assertEqual(rows[0], ["✅ Enabled", "✏️ Edit Text"])
+        self.assertEqual(rows[1], ["👁️ Preview"])
+        self.assertEqual(rows[2], ["◀️ Back"])
+
+    def test_message_menu_without_text(self):
+        rows = self.button_texts(message_menu(-1001, "welcome", enabled=False, has_text=False))
+        self.assertEqual(rows[0], ["🚫 Disabled", "✏️ Edit Text"])
+        self.assertEqual(rows[1], ["◀️ Back"])
+
+    def test_message_menu_callbacks_fit_64_bytes(self):
+        for module in ("welcome", "goodbye", "recurring", "customcmd"):
+            for row in message_menu(-1001234567890, module, True, True):
+                for button in row:
+                    self.assertLessEqual(len(button.type.data), 64)

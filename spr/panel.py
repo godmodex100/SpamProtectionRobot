@@ -110,3 +110,20 @@ def entry_menu(chat_id: int, private_link: str, anonymous: bool = False) -> list
         [panel_button("👥 Open here", chat_id, "main", "open", "1")],
         [private],
     ]
+
+
+def message_menu(chat_id: int, module: str, enabled: bool, has_text: bool,
+                 parent: str = "main") -> list[list]:
+    """One message module: on/off, editor, preview, back.
+
+    Preview appears only once there is text to preview. `parent` is the
+    page the module was opened from: "main" or "other"."""
+    def button(text, action, value=""):
+        return panel_button(text, chat_id, module, action, value)
+
+    state = button("✅ Enabled" if enabled else "🚫 Disabled", "toggle", "0" if enabled else "1")
+    rows = [[state, button("✏️ Edit Text", "edit")]]
+    if has_text:
+        rows.append([button("👁️ Preview", "preview")])
+    rows.append([panel_button("◀️ Back", chat_id, parent, "menu")])
+    return rows
