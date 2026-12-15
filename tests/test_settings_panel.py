@@ -161,3 +161,21 @@ class RegistrationTest(unittest.TestCase):
     def test_old_settings_text_handler_removed(self):
         from spr.modules import manage
         self.assertFalse(hasattr(manage, "settings_command"))
+
+
+class ModuleRoutingTest(DatabaseTestCase):
+    """Dashboard buttons for Welcome/Goodbye reach the module editor."""
+
+    async def test_welcome_button_opens_the_module(self):
+        client = FakeClient(db=self.db, settings=make_settings(sudoers=frozenset({ADMIN_ID})))
+        client.participants[-1001] = [(ADMIN_ID, object())]
+        event = FakeCallbackEvent(client, ADMIN_ID, b"set:-1001:welcome:menu:", chat_id=-1001)
+        await panel_callback(event)
+        self.assertIn("Welcome message", event.edits[-1][0])
+
+    async def test_unbuilt_button_still_says_not_available(self):
+        client = FakeClient(db=self.db, settings=make_settings(sudoers=frozenset({ADMIN_ID})))
+        client.participants[-1001] = [(ADMIN_ID, object())]
+        event = FakeCallbackEvent(client, ADMIN_ID, b"set:-1001:night:menu:", chat_id=-1001)
+        await panel_callback(event)
+        self.assertEqual(event.answers, ["This menu isn't available yet."])

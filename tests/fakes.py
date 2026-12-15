@@ -466,10 +466,12 @@ class FakeButton:
 
 
 class FakeLogMessage:
-    def __init__(self, media=None, buttons=None, text=""):
+    def __init__(self, media=None, buttons=None, text="", chat=None, message_id=900):
         self.media = media
         self.text = text
         self._buttons = buttons
+        self.chat = chat
+        self.id = message_id
 
     async def get_buttons(self):
         return self._buttons
@@ -484,7 +486,9 @@ class FakeCallbackEvent:
         self.data = data
         self.chat_id = chat_id
         self.message_id = message_id
-        self._message = message or FakeLogMessage()
+        self._message = message or FakeLogMessage(
+            chat=make_channel(chat_id, title="Group", megagroup=True), message_id=message_id
+        )
         self.answers = []
         self.edits = []
         self.was_deleted = False
@@ -494,6 +498,9 @@ class FakeCallbackEvent:
 
     async def get_message(self):
         return self._message
+
+    async def get_chat(self):
+        return self._message.chat
 
     async def answer(self, message=None, **kwargs):
         # Telethon answers once per callback: a second call is dropped
